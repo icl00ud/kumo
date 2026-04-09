@@ -100,7 +100,7 @@ function App() {
               <Input 
                 placeholder="QUERY_SERVICES..." 
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
                 className="w-full bg-kumo-panel border-kumo-border rounded-none py-6 pl-10 font-mono text-xs text-kumo-highlight focus-visible:ring-1 focus-visible:ring-kumo-active focus-visible:border-kumo-active focus-visible:bg-kumo-activeBg transition-all uppercase placeholder:text-kumo-text/50"
               />
             </div>

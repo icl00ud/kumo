@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useMemo } from "react"
 import {
   Sheet,
   SheetContent,
@@ -89,7 +89,7 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
   }, [data])
 
   return (
-    <Sheet open={!!serviceName} onOpenChange={(open) => !open && onClose()}>
+    <Sheet open={!!serviceName} onOpenChange={(open: boolean) => !open && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl lg:max-w-3xl border-l-kumo-border bg-kumo-bg text-kumo-text p-0 flex flex-col sm:max-w-[700px] gap-0">
         <div className="p-6 border-b border-kumo-border bg-kumo-panel">
           <SheetHeader>
