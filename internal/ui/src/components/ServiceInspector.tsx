@@ -80,10 +80,24 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
 
   // Reset selected bucket when service changes or modal closes
   useEffect(() => {
-    if (!serviceName) {
-      setSelectedBucket(null)
-    }
+    setSelectedBucket(null)
   }, [serviceName])
+
+  const s3Buckets = useMemo(() => {
+    if (serviceName !== "s3") {
+      return [] as any[]
+    }
+
+    if (Array.isArray(data)) {
+      return data
+    }
+
+    if (data && typeof data === "object" && Array.isArray((data as { buckets?: any[] }).buckets)) {
+      return (data as { buckets: any[] }).buckets
+    }
+
+    return [] as any[]
+  }, [data, serviceName])
 
   // Try to find arrays in the response to turn into tabs
   const lists = useMemo(() => {
@@ -136,10 +150,10 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
 
             {data && !isLoading && !error && (
               <div className="mt-2">
-                {serviceName === 's3' && Array.isArray(data) ? (
+                {serviceName === 's3' ? (
                   !selectedBucket ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {data.map((bucket: any) => (
+                      {s3Buckets.map((bucket: any) => (
                         <Card 
                           key={bucket.name || bucket.Name} 
                           className="cursor-pointer hover:border-kumo-active transition-colors bg-kumo-panel border-kumo-border"
@@ -156,7 +170,7 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
                           </CardHeader>
                         </Card>
                       ))}
-                      {data.length === 0 && (
+                      {s3Buckets.length === 0 && (
                         <div className="col-span-full p-4 text-muted-foreground text-sm font-mono border border-kumo-border border-dashed rounded-md text-center">
                           No buckets found.
                         </div>
@@ -186,7 +200,7 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
                           </TableHeader>
                           <TableBody>
                             {(() => {
-                              const bucket = data.find((b: any) => (b.name || b.Name) === selectedBucket)
+                              const bucket = s3Buckets.find((b: any) => (b.name || b.Name) === selectedBucket)
                               const objects = bucket?.objects || bucket?.Objects || []
                               
                               if (objects.length === 0) {
