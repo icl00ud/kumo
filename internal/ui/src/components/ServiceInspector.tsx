@@ -1,11 +1,14 @@
-import { useMemo } from "react"
+import { useMemo, useState, useEffect } from "react"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Download, Folder, File, ArrowLeft } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import {
@@ -73,9 +76,23 @@ const AutoTable = ({ data }: { data: any[] }) => {
 }
 
 export function ServiceInspector({ serviceName, data, error, isLoading, onClose }: ServiceInspectorProps) {
+  const [selectedBucket, setSelectedBucket] = useState<string | null>(null)
+
+  // Reset selected bucket when service changes or modal closes
+  useEffect(() => {
+    if (!serviceName) {
+      setSelectedBucket(null)
+    }
+  }, [serviceName])
+
   // Try to find arrays in the response to turn into tabs
   const lists = useMemo(() => {
     if (!data || typeof data !== 'object') return []
+    
+    // For S3, data might be an array of buckets directly
+    if (serviceName === 's3' && Array.isArray(data)) {
+      return []
+    }
     
     const result: { name: string, items: any[] }[] = []
     
@@ -86,23 +103,23 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
     })
     
     return result
-  }, [data])
+  }, [data, serviceName])
 
   return (
-    <Sheet open={!!serviceName} onOpenChange={(open: boolean) => !open && onClose()}>
-      <SheetContent className="w-full sm:max-w-2xl lg:max-w-3xl border-l-kumo-border bg-kumo-bg text-kumo-text p-0 flex flex-col sm:max-w-[700px] gap-0">
+    <Dialog open={!!serviceName} onOpenChange={(open: boolean) => !open && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[85vh] bg-kumo-bg text-kumo-text p-0 flex flex-col gap-0 border-kumo-border overflow-hidden">
         <div className="p-6 border-b border-kumo-border bg-kumo-panel">
-          <SheetHeader>
-            <SheetTitle className="font-heading text-3xl font-bold text-kumo-highlight uppercase tracking-wider text-left">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-3xl font-bold text-kumo-highlight uppercase tracking-wider text-left">
               {serviceName || 'INSPECT'}
-            </SheetTitle>
-            <SheetDescription className="font-mono text-xs text-kumo-text tracking-[0.2em] text-left">
+            </DialogTitle>
+            <DialogDescription className="font-mono text-xs text-kumo-text tracking-[0.2em] text-left">
               // INTERNAL_STATE_INSPECTION
-            </SheetDescription>
-          </SheetHeader>
+            </DialogDescription>
+          </DialogHeader>
         </div>
 
-        <ScrollArea className="flex-1 w-full">
+        <ScrollArea className="flex-1 w-full h-full">
           <div className="p-6">
             {isLoading && (
               <div className="flex justify-center items-center py-12 text-kumo-active animate-pulse font-mono text-sm">
@@ -111,15 +128,105 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
             )}
 
             {error && (
-              <div className="text-red-400 bg-red-900/10 border border-red-900/50 p-4 font-mono text-xs">
+              <div className="text-red-400 bg-red-900/10 border border-red-900/50 p-4 font-mono text-xs mb-4">
                 {"> ERROR: "}{error}<br/><br/>
                 {"> NOT_IMPLEMENTED: This service might not return a standard format or failed to load."}
               </div>
             )}
 
             {data && !isLoading && !error && (
-              <div className="mt-4">
-                {lists.length > 0 ? (
+              <div className="mt-2">
+                {serviceName === 's3' && Array.isArray(data) ? (
+                  !selectedBucket ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {data.map((bucket: any) => (
+                        <Card 
+                          key={bucket.name || bucket.Name} 
+                          className="cursor-pointer hover:border-kumo-active transition-colors bg-kumo-panel border-kumo-border"
+                          onClick={() => setSelectedBucket(bucket.name || bucket.Name)}
+                        >
+                          <CardHeader className="pb-2">
+                            <CardTitle className="flex items-center text-kumo-highlight text-lg">
+                              <Folder className="w-5 h-5 mr-2" />
+                              {bucket.name || bucket.Name}
+                            </CardTitle>
+                            <CardDescription className="text-kumo-text font-mono text-xs">
+                              {bucket.objects?.length || bucket.Objects?.length || 0} objects
+                            </CardDescription>
+                          </CardHeader>
+                        </Card>
+                      ))}
+                      {data.length === 0 && (
+                        <div className="col-span-full p-4 text-muted-foreground text-sm font-mono border border-kumo-border border-dashed rounded-md text-center">
+                          No buckets found.
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={() => setSelectedBucket(null)}
+                        className="text-kumo-text hover:text-kumo-highlight font-mono text-xs"
+                      >
+                        <ArrowLeft className="w-4 h-4 mr-2" />
+                        BACK TO BUCKETS
+                      </Button>
+                      
+                      <div className="rounded-md border border-kumo-border overflow-hidden">
+                        <Table>
+                          <TableHeader className="bg-kumo-panel/50">
+                            <TableRow className="border-kumo-border hover:bg-transparent">
+                              <TableHead className="font-mono text-xs text-kumo-highlight">Key</TableHead>
+                              <TableHead className="font-mono text-xs text-kumo-highlight">Size</TableHead>
+                              <TableHead className="font-mono text-xs text-kumo-highlight">Last Modified</TableHead>
+                              <TableHead className="font-mono text-xs text-kumo-highlight text-right">Action</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {(() => {
+                              const bucket = data.find((b: any) => (b.name || b.Name) === selectedBucket)
+                              const objects = bucket?.objects || bucket?.Objects || []
+                              
+                              if (objects.length === 0) {
+                                return (
+                                  <TableRow className="border-kumo-border hover:bg-kumo-panel">
+                                    <TableCell colSpan={4} className="text-center font-mono text-xs text-muted-foreground py-8">
+                                      Bucket is empty.
+                                    </TableCell>
+                                  </TableRow>
+                                )
+                              }
+                              
+                              return objects.map((obj: any, i: number) => (
+                                <TableRow key={i} className="border-kumo-border hover:bg-kumo-panel">
+                                  <TableCell className="font-mono text-xs flex items-center">
+                                    <File className="w-3 h-3 mr-2 text-kumo-text" />
+                                    {obj.key || obj.Key}
+                                  </TableCell>
+                                  <TableCell className="font-mono text-xs">
+                                    {obj.size || obj.Size}
+                                  </TableCell>
+                                  <TableCell className="font-mono text-xs">
+                                    {obj.lastModified || obj.LastModified}
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <Button asChild variant="outline" size="sm" className="h-7 text-xs font-mono bg-transparent border-kumo-border hover:bg-kumo-active/20 hover:text-kumo-active">
+                                      <a href={`/${selectedBucket}/${obj.key || obj.Key}`} download>
+                                        <Download className="w-3 h-3 mr-2" /> Download
+                                      </a>
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))
+                            })()}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  )
+                ) : lists.length > 0 ? (
                   <Tabs defaultValue={lists[0].name} className="w-full">
                     <TabsList className="bg-kumo-panel border border-kumo-border rounded-none h-auto p-0 w-full justify-start overflow-x-auto flex-nowrap custom-scrollbar">
                       {lists.map((list) => (
@@ -143,7 +250,7 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
                   </Tabs>
                 ) : (
                   // Fallback for non-array responses (like raw storage dumps)
-                  <pre className="text-kumo-text text-xs whitespace-pre-wrap break-words leading-relaxed font-mono bg-kumo-panel p-4 border border-kumo-border rounded-md">
+                  <pre className="text-kumo-text text-xs whitespace-pre-wrap break-words leading-relaxed font-mono bg-kumo-panel p-4 border border-kumo-border rounded-md max-h-[60vh] overflow-y-auto">
                     {JSON.stringify(data, null, 2)}
                   </pre>
                 )}
@@ -152,7 +259,7 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
           </div>
           <ScrollBar />
         </ScrollArea>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
