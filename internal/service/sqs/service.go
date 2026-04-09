@@ -1,6 +1,7 @@
 package sqs
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,8 +11,11 @@ import (
 
 const defaultBaseURL = "http://localhost:4566"
 
-// Compile-time check that Service implements io.Closer.
-var _ io.Closer = (*Service)(nil)
+// Compile-time check that Service implements io.Closer and Inspector.
+var (
+	_ io.Closer         = (*Service)(nil)
+	_ service.Inspector = (*Service)(nil)
+)
 
 func init() {
 	var opts []Option
@@ -65,4 +69,85 @@ func (s *Service) Close() error {
 	}
 
 	return nil
+}
+
+// Inspect returns the internal state of SQS for the dashboard.
+func (s *Service) Inspect(ctx context.Context) (any, error) {
+	queueURLs, err := s.storage.ListQueues(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+
+	type MessageSummary struct {
+		MessageID         string `json:"messageId"`
+		Body              string `json:"body"`
+		ReceiptHandle     string `json:"receiptHandle,omitempty"`
+		SentTimestamp     string `json:"sentTimestamp"`
+		VisibleAt         string `json:"visibleAt"`
+		ReceiveCount      int    `json:"receiveCount"`
+		MessageGroupID    string `json:"messageGroupId,omitempty"`
+		SequenceNumber    string `json:"sequenceNumber,omitempty"`
+		DeduplicationID   string `json:"deduplicationId,omitempty"`
+		MD5OfBody         string `json:"md5OfBody,omitempty"`
+		ApproxReceiveText string `json:"approximateReceiveCount,omitempty"`
+	}
+
+	type QueueSummaryWithMessages struct {
+		Name             string            `json:"name"`
+		URL              string            `json:"url"`
+		Attributes       map[string]string `json:"attributes"`
+		VisibleMessages  []MessageSummary  `json:"visibleMessages"`
+		InflightMessages []MessageSummary  `json:"inflightMessages"`
+	}
+
+	var summary []QueueSummaryWithMessages
+	for _, qURL := range queueURLs {
+		q, err := s.storage.GetQueue(ctx, qURL)
+		if err != nil {
+			continue
+		}
+		attrs, err := s.storage.GetQueueAttributes(ctx, qURL, []string{"All"})
+		if err != nil {
+			attrs = map[string]string{}
+		}
+
+		visible, inflight, err := s.storage.SnapshotQueueMessages(ctx, qURL)
+		if err != nil {
+			visible = []*Message{}
+			inflight = []*Message{}
+		}
+
+		toSummary := func(msgs []*Message) []MessageSummary {
+			result := make([]MessageSummary, 0, len(msgs))
+			for _, m := range msgs {
+				result = append(result, MessageSummary{
+					MessageID:         m.MessageID,
+					Body:              m.Body,
+					ReceiptHandle:     m.ReceiptHandle,
+					SentTimestamp:     m.SentTimestamp.Format("2006-01-02T15:04:05.000Z"),
+					VisibleAt:         m.VisibleAt.Format("2006-01-02T15:04:05.000Z"),
+					ReceiveCount:      m.ReceiveCount,
+					MessageGroupID:    m.MessageGroupID,
+					SequenceNumber:    m.SequenceNumber,
+					DeduplicationID:   m.MessageDeduplicationID,
+					MD5OfBody:         m.MD5OfBody,
+					ApproxReceiveText: m.Attributes["ApproximateReceiveCount"],
+				})
+			}
+
+			return result
+		}
+
+		summary = append(summary, QueueSummaryWithMessages{
+			Name:             q.Name,
+			URL:              q.URL,
+			Attributes:       attrs,
+			VisibleMessages:  toSummary(visible),
+			InflightMessages: toSummary(inflight),
+		})
+	}
+
+	return map[string]any{
+		"queues": summary,
+	}, nil
 }

@@ -139,3 +139,66 @@ func TestMemoryStorage_TagsLifecycle(t *testing.T) {
 		t.Fatalf("unexpected tags after untag: %#v", tags)
 	}
 }
+
+func TestMemoryStorage_SnapshotQueueMessages(t *testing.T) {
+	t.Parallel()
+
+	s := NewMemoryStorage("http://localhost:4566")
+	ctx := t.Context()
+
+	q, err := s.CreateQueue(ctx, "snapshot-queue", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = s.SendMessage(ctx, q.URL, "first", 0, nil, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = s.SendMessage(ctx, q.URL, "second", 0, nil, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	received, err := s.ReceiveMessage(ctx, q.URL, 1, 30, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(received) != 1 {
+		t.Fatalf("len(received) = %d, want 1", len(received))
+	}
+
+	visible, inflight, err := s.SnapshotQueueMessages(ctx, q.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(visible) != 1 {
+		t.Fatalf("len(visible) = %d, want 1", len(visible))
+	}
+	if len(inflight) != 1 {
+		t.Fatalf("len(inflight) = %d, want 1", len(inflight))
+	}
+
+	if visible[0].Body != "second" {
+		t.Fatalf("visible[0].Body = %q, want %q", visible[0].Body, "second")
+	}
+	if inflight[0].Body != "first" {
+		t.Fatalf("inflight[0].Body = %q, want %q", inflight[0].Body, "first")
+	}
+	if inflight[0].ReceiptHandle == "" {
+		t.Fatal("expected inflight message to have receipt handle")
+	}
+
+	visible[0].Body = "mutated"
+
+	visibleAgain, _, err := s.SnapshotQueueMessages(ctx, q.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if visibleAgain[0].Body != "second" {
+		t.Fatalf("visibleAgain[0].Body = %q, want %q", visibleAgain[0].Body, "second")
+	}
+}

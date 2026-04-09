@@ -32,6 +32,7 @@ type Storage interface {
 	ListQueues(ctx context.Context, prefix string) ([]string, error)
 	GetQueueURL(ctx context.Context, name string) (string, error)
 	GetQueue(ctx context.Context, queueURL string) (*Queue, error)
+	SnapshotQueueMessages(ctx context.Context, queueURL string) (visible []*Message, inflight []*Message, err error)
 	ListQueueTags(ctx context.Context, queueURL string) (map[string]string, error)
 	TagQueue(ctx context.Context, queueURL string, tags map[string]string) error
 	UntagQueue(ctx context.Context, queueURL string, tagKeys []string) error
@@ -302,6 +303,35 @@ func (s *MemoryStorage) GetQueue(_ context.Context, queueURL string) (*Queue, er
 	}
 
 	return qd.Queue, nil
+}
+
+// SnapshotQueueMessages returns copies of visible and inflight messages for inspection.
+func (s *MemoryStorage) SnapshotQueueMessages(_ context.Context, queueURL string) (visible []*Message, inflight []*Message, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	_, qd, err := s.resolveQueueData(queueURL)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	visible = make([]*Message, 0, len(qd.Messages))
+	for _, msg := range qd.Messages {
+		clone := *msg
+		clone.Attributes = maps.Clone(msg.Attributes)
+		clone.MessageAttributes = maps.Clone(msg.MessageAttributes)
+		visible = append(visible, &clone)
+	}
+
+	inflight = make([]*Message, 0, len(qd.Inflight))
+	for _, msg := range qd.Inflight {
+		clone := *msg
+		clone.Attributes = maps.Clone(msg.Attributes)
+		clone.MessageAttributes = maps.Clone(msg.MessageAttributes)
+		inflight = append(inflight, &clone)
+	}
+
+	return visible, inflight, nil
 }
 
 // ListQueueTags gets the tags for a queue.

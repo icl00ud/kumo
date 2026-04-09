@@ -77,10 +77,12 @@ const AutoTable = ({ data }: { data: any[] }) => {
 
 export function ServiceInspector({ serviceName, data, error, isLoading, onClose }: ServiceInspectorProps) {
   const [selectedBucket, setSelectedBucket] = useState<string | null>(null)
+  const [selectedQueue, setSelectedQueue] = useState<string | null>(null)
 
   // Reset selected bucket when service changes or modal closes
   useEffect(() => {
     setSelectedBucket(null)
+    setSelectedQueue(null)
   }, [serviceName])
 
   const s3Buckets = useMemo(() => {
@@ -94,6 +96,22 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
 
     if (data && typeof data === "object" && Array.isArray((data as { buckets?: any[] }).buckets)) {
       return (data as { buckets: any[] }).buckets
+    }
+
+    return [] as any[]
+  }, [data, serviceName])
+
+  const sqsQueues = useMemo(() => {
+    if (serviceName !== "sqs") {
+      return [] as any[]
+    }
+
+    if (data && typeof data === "object" && Array.isArray((data as { queues?: any[] }).queues)) {
+      return (data as { queues: any[] }).queues
+    }
+
+    if (Array.isArray(data)) {
+      return data
     }
 
     return [] as any[]
@@ -238,6 +256,100 @@ export function ServiceInspector({ serviceName, data, error, isLoading, onClose 
                           </TableBody>
                         </Table>
                       </div>
+                    </div>
+                  )
+                ) : serviceName === 'sqs' ? (
+                  !selectedQueue ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {sqsQueues.map((queue: any) => {
+                        const queueName = queue.name || queue.Name
+                        const visibleMessages = queue.visibleMessages || queue.VisibleMessages || []
+                        const inflightMessages = queue.inflightMessages || queue.InflightMessages || []
+
+                        return (
+                          <Card
+                            key={queueName}
+                            className="cursor-pointer hover:border-kumo-active transition-colors bg-kumo-panel border-kumo-border"
+                            onClick={() => setSelectedQueue(queueName)}
+                          >
+                            <CardHeader className="pb-2">
+                              <CardTitle className="flex items-center text-kumo-highlight text-lg">
+                                <File className="w-5 h-5 mr-2" />
+                                {queueName}
+                              </CardTitle>
+                              <CardDescription className="text-kumo-text font-mono text-xs">
+                                {visibleMessages.length} visible / {inflightMessages.length} inflight
+                              </CardDescription>
+                            </CardHeader>
+                          </Card>
+                        )
+                      })}
+                      {sqsQueues.length === 0 && (
+                        <div className="col-span-full p-4 text-muted-foreground text-sm font-mono border border-kumo-border border-dashed rounded-md text-center">
+                          No queues found.
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSelectedQueue(null)}
+                        className="text-kumo-text hover:text-kumo-highlight font-mono text-xs"
+                      >
+                        <ArrowLeft className="w-4 h-4 mr-2" />
+                        BACK TO QUEUES
+                      </Button>
+
+                      {(() => {
+                        const queue = sqsQueues.find((q: any) => (q.name || q.Name) === selectedQueue)
+                        const visibleMessages = queue?.visibleMessages || queue?.VisibleMessages || []
+                        const inflightMessages = queue?.inflightMessages || queue?.InflightMessages || []
+
+                        const renderMessagesTable = (title: string, messages: any[]) => (
+                          <div className="rounded-md border border-kumo-border overflow-hidden mb-4">
+                            <div className="px-4 py-2 font-mono text-xs text-kumo-highlight border-b border-kumo-border bg-kumo-panel/70">
+                              {title} ({messages.length})
+                            </div>
+                            <Table>
+                              <TableHeader className="bg-kumo-panel/50">
+                                <TableRow className="border-kumo-border hover:bg-transparent">
+                                  <TableHead className="font-mono text-xs text-kumo-highlight">Message ID</TableHead>
+                                  <TableHead className="font-mono text-xs text-kumo-highlight">Body</TableHead>
+                                  <TableHead className="font-mono text-xs text-kumo-highlight">Receives</TableHead>
+                                  <TableHead className="font-mono text-xs text-kumo-highlight">Sent</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {messages.length === 0 ? (
+                                  <TableRow className="border-kumo-border hover:bg-kumo-panel">
+                                    <TableCell colSpan={4} className="text-center font-mono text-xs text-muted-foreground py-8">
+                                      No messages.
+                                    </TableCell>
+                                  </TableRow>
+                                ) : (
+                                  messages.map((msg: any) => (
+                                    <TableRow key={msg.messageId || msg.MessageID} className="border-kumo-border hover:bg-kumo-panel">
+                                      <TableCell className="font-mono text-xs">{msg.messageId || msg.MessageID}</TableCell>
+                                      <TableCell className="font-mono text-xs break-all">{msg.body || msg.Body}</TableCell>
+                                      <TableCell className="font-mono text-xs">{msg.receiveCount || msg.ReceiveCount || msg.approximateReceiveCount || msg.ApproximateReceiveCount || 0}</TableCell>
+                                      <TableCell className="font-mono text-xs">{msg.sentTimestamp || msg.SentTimestamp || "-"}</TableCell>
+                                    </TableRow>
+                                  ))
+                                )}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        )
+
+                        return (
+                          <>
+                            {renderMessagesTable("VISIBLE", visibleMessages)}
+                            {renderMessagesTable("INFLIGHT", inflightMessages)}
+                          </>
+                        )
+                      })()}
                     </div>
                   )
                 ) : lists.length > 0 ? (
